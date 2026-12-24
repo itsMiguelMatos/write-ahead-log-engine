@@ -31,7 +31,7 @@ public final class Wal implements AutoCloseable {
     }
     public synchronized void replay(java.util.function.Consumer<byte[]> consumer) throws IOException {
         Objects.requireNonNull(consumer);
-        if (failed || scanning) throw new IOException("Journal unavailable");
+        if (!channel.isOpen() || failed || scanning) throw new IOException("Journal unavailable");
         scanning = true;
         try {
         channel.position(0);
@@ -53,10 +53,13 @@ public final class Wal implements AutoCloseable {
         appendBatch(List.of(data));
     }
     public synchronized void appendBatch(List<byte[]> records) throws IOException {
-        if (failed || scanning) throw new IOException("Journal unavailable");
+        if (!channel.isOpen() || failed || scanning) throw new IOException("Journal unavailable");
         List<byte[]> copies = new ArrayList<>();
+        long batchBytes=0;
         for (byte[] data : records) {
         if (data.length > MAX) throw new IllegalArgumentException("Record too large");
+        batchBytes+=8L+data.length;
+        if(batchBytes>64L*1024*1024)throw new IllegalArgumentException("Batch exceeds 64 MiB");
         copies.add(data.clone());
         }
         try {
